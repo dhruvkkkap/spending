@@ -51,7 +51,9 @@ section.wrap{padding:30px 18px}
       <div class="viewer on" id="viewer">A shared spending diary. It updates by itself when new expenses are added.</div>
     </div>
 
-<a class="addBtn" id="addBtn" hidden href="#">+ Add an expense</a>
+<div class="bank" id="bank" hidden><div class="bankL">In the bank</div><div class="bankV" id="bankV">₹0</div><div class="bankS" id="bankS"></div><a class="addBtn" id="addBtn" hidden href="#">+ Add an expense</a></div>
+<style>.bank{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);border-radius:22px;padding:18px 20px;display:grid;gap:4px;align-self:end}.bankL{font-size:14px;opacity:.85}.bankV{font:600 clamp(36px,8vw,56px)/1.05 Spectral,serif;letter-spacing:-.02em}.bankS{font-size:14px;opacity:.85}.bank .addBtn{margin-top:12px}.bank[hidden]{display:none}</style>
+<div id="addWrap"></div>
 <style>.addBtn[hidden],.toast:empty{display:none!important}.addBtn{justify-self:start;align-self:end;display:inline-flex;align-items:center;min-height:52px;padding:0 22px;border-radius:16px;background:#fff;color:#1d2bd8;font-weight:700;text-decoration:none;box-shadow:0 14px 40px rgba(5,10,80,.35)}</style>
   </div>
 </header>
@@ -160,7 +162,7 @@ const HABITS=[
 const habitOf=e=>HABITS.find(h=>h.re.test(e.note||''));
 const skippable=e=>!!(CAT[e.cat]?.want||habitOf(e));
 
-let E=[],owner=false,budget=CONFIG.budget||0,filt='all',loaded=false;
+let E=[],BAL=null,owner=false,budget=CONFIG.budget||0,filt='all',loaded=false;
 let tt;const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2200)};
 
 function advice(){
@@ -190,6 +192,8 @@ function render(){
   $('totSub').textContent=!loaded?'Loading the diary…':month.length?`${month.length} expense${month.length>1?'s':''}${budget?` · ${tot<=budget?rs(budget-tot)+' left of '+rs(budget):'over the '+rs(budget)+' budget'}`:''}`:'Nothing spent this month yet.';
   $('barN').style.width=(tot?(tot-skT)/tot*100:0)+'%';$('barS').style.width=(tot?skT/tot*100:0)+'%';
   $('needAmt').textContent=rs(tot-skT);$('skipAmt').textContent=rs(skT);
+  if(BAL){const since=E.filter(e=>e.ts>BAL.ts),sp=since.reduce((a,e)=>a+e.amt,0),est=BAL.bal-sp;$('bank').hidden=false;$('bankV').textContent=rs(est);$('bankS').textContent=since.length?`Estimated: ${rs(BAL.bal)} on ${new Date(BAL.ts).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}, minus ${rs(sp)} spent since`:`As of ${new Date(BAL.ts).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}`}
+  else if(!$('addBtn').hidden){$('bank').hidden=false;$('bankV').textContent='Not set';$('bankS').textContent='Add your balance in the form to show it here.'}
   $('tips').innerHTML=loaded?advice():'<p class="empty">Loading…</p>';
 
   const by={};month.forEach(e=>by[e.cat]=(by[e.cat]||0)+e.amt);const cats=Object.entries(by).sort((a,b)=>b[1]-a[1]),mx=cats[0]?.[1]||1;
@@ -203,7 +207,7 @@ function render(){
   $('filter').innerHTML=fl.map(([k,n])=>`<button class="chip" data-f="${k}" aria-pressed="${filt===k}">${n}</button>`).join('');
   const shown=E.filter(e=>filt==='all'||(filt==='skip')===skippable(e)).slice(0,300);
   const groups={};shown.forEach(e=>(groups[e.day]=groups[e.day]||[]).push(e));
-  $('list').innerHTML=Object.keys(groups).length?Object.keys(groups).sort().reverse().map(k=>`<div class="dayH"><span>${parseDay(k).toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})}</span><span>${rs(groups[k].reduce((a,e)=>a+e.amt,0))}</span></div>`+groups[k].map(e=>{const c=CAT[e.cat]||CAT.other;return `<div class="item"><span class="ic" style="background:${c.c}">${esc(c.n[0])}</span><span class="t"><b>${esc(e.note||c.n)}${skippable(e)?'<span class="flag">Could skip</span>':''}</b><span>${esc(c.n)}</span></span><span class="money">${rs(e.amt)}</span>${owner?`<button class="del" data-id="${esc(e.id)}" aria-label="Delete expense"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>`:''}</div>`}).join('')).join(''):`<p class="empty">${loaded?'No expenses here yet.':'Loading…'}</p>`;
+  $('list').innerHTML=Object.keys(groups).length?Object.keys(groups).sort().reverse().map(k=>`<div class="dayH"><span>${parseDay(k).toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})}</span><span>${rs(groups[k].reduce((a,e)=>a+e.amt,0))}</span></div>`+groups[k].map(e=>{const c=CAT[e.cat]||CAT.other;return `<div class="item"><span class="ic" style="background:${c.c}">${esc(c.n[0])}</span><span class="t"><b>${esc(e.note||c.n)}${skippable(e)?'<span class="flag">Could skip</span>':''}</b><span>${esc(c.n)}${e.bal!==null&&e.bal!==undefined?' · balance after: '+esc(rs(e.bal)):''}</span></span><span class="money">${rs(e.amt)}</span>${owner?`<button class="del" data-id="${esc(e.id)}" aria-label="Delete expense"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>`:''}</div>`}).join('')).join(''):`<p class="empty">${loaded?'No expenses here yet.':'Loading…'}</p>`;
 }
 
 
@@ -222,10 +226,12 @@ function load(){
   fetch(CONFIG.csvUrl+(CONFIG.csvUrl.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{
     const rows=parseCSV(t);if(!rows.length){E=[];loaded=true;render();return}
     const h=rows[0].map(x=>x.trim().toLowerCase()),col=w=>h.findIndex(x=>x.includes(w));
-    const cT=col('timestamp'),cA=col('amount'),cC=col('categor'),cN=h.findIndex(x=>x.includes('what')||x.includes('note')),cD=h.findIndex((x,i)=>i!==cT&&x.includes('date'));
-    E=rows.slice(1).map((r,i)=>{const amt=parseFloat(String(r[cA]||'').replace(/[^0-9.]/g,''));const ts=toDay(r[cT]);const day=toDay(r[cD])||ts||dkey(new Date());
+    const cT=col('timestamp'),cA=col('amount'),cC=col('categor'),cN=h.findIndex(x=>x.includes('what')||x.includes('note')),cD=h.findIndex((x,i)=>i!==cT&&x.includes('date')),cB=h.findIndex(x=>x.includes('balance')||x.includes('bank'));
+    const all=rows.slice(1).map((r,i)=>{const amt=parseFloat(String(r[cA]||'').replace(/[^0-9.]/g,''));const bs=cB>=0?String(r[cB]||'').replace(/[^0-9.\-]/g,''):'';const bal=bs!==''&&!isNaN(parseFloat(bs))?parseFloat(bs):null;const ts=toDay(r[cT]);const day=toDay(r[cD])||ts||dkey(new Date());
       const tm=(String(r[cT]||'').match(/(\d{1,2}):(\d{2})/)||[]);const td=parseDay(ts||day);if(tm[1])td.setHours(+tm[1],+tm[2]);
-      return{id:'r'+i,amt:amt||0,cat:catId(r[cC]),note:String(r[cN]??'').trim().slice(0,80),day,ts:td.getTime()+i}}).filter(e=>e.amt>0).sort((a,b)=>b.day.localeCompare(a.day)||b.ts-a.ts);
+      return{id:'r'+i,amt:amt||0,bal,cat:catId(r[cC]),note:String(r[cN]??'').trim().slice(0,80),day,ts:td.getTime()+i}});
+    BAL=all.filter(e=>e.bal!==null).sort((a,b)=>b.ts-a.ts)[0]||null;
+    E=all.filter(e=>e.amt>0).sort((a,b)=>b.day.localeCompare(a.day)||b.ts-a.ts);
     loaded=true;
     const lu=E.reduce((m,e)=>Math.max(m,e.ts),0);$('upd').textContent='Amounts in Indian rupees.'+(lu?' Last expense added '+new Date(lu).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+'.':'');
     render();
